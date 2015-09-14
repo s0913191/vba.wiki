@@ -1,0 +1,64 @@
+
+
+Dim objFSO      ' FileSystemObject
+Dim objFile     ' ファイル読み込み用
+
+Set objFSO = WScript.CreateObject("Scripting.FileSystemObject")
+If Err.Number = 0 Then
+    Set objFile = objFSO.OpenTextFile("myDownloadList.txt")
+    If Err.Number = 0 Then
+        Do While objFile.AtEndOfStream <> True
+
+'---------------------ココから関数化したいです---------------------
+	cReqURL = objFile.ReadLine
+
+	Set objFileSystem = WScript.CreateObject("Scripting.FileSystemObject")
+	Set objShell = WScript.CreateObject("WScript.Shell")
+	Set objXmlHttp = WScript.CreateObject("MSXML2.XmlHttp")
+	
+	cFileName = objFileSystem.getFileName(cReqURL)
+	cReqPath = objFileSystem.getParentFolderName(cReqURL) & "/"
+
+	objXmlHttp.Open "GET", cReqPath & cFileName, False
+	objXmlHttp.SetRequestHeader "Pragma", "no-cache"
+	objXmlHttp.SetRequestHeader "Cache-Control", "no-cache"
+	objXmlHttp.SetRequestHeader "If-Modified-Since", "Thu, 01 Jan 1970 00:00:00 GMT"
+	
+	objXmlHttp.Send
+	intStatus = objXmlHttp.status
+	If (intStatus <> 200) Then
+	  WScript.Echo "FAILED" & vbCrLf & vbCrLf & "HTTP status code is " & intStatus & vbCrLf & cFileName
+	  WScript.Quit
+	End If
+	
+	Set objStream = WScript.CreateObject("ADODB.Stream")
+	objStream.Open
+	objStream.Type = 1
+	objStream.Write objXmlHttp.responseBody
+	objStream.SaveToFile objShell.CurrentDirectory & "\box\" & cFileName, 2
+	
+	objStream.Close
+	
+	Set objFileSystem = Nothing
+	Set objStream = Nothing
+	Set objXmlHttp = Nothing
+
+	
+'---------------------ココまで関数化したいです---------------------
+
+        Loop
+        objFile.Close
+    Else
+        WScript.Echo "ファイルオープンエラー: " & Err.Description
+    End If
+Else
+    WScript.Echo "エラー: " & Err.Description
+End If
+
+Set objFile = Nothing
+Set objFSO = Nothing
+
+WScript.Echo "Successfully done."
+
+
+WScript.Quit
