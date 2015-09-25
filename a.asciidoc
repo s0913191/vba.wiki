@@ -1,0 +1,286 @@
+
+' 差分を格納する構造体
+Type Difference
+    strValueKey As String '差分行のキーの値
+    strValue1 As String '差分行のws1側の値
+    strValue2 As String '差分行のws2側の値
+    intColumnIndex As Integer '差分の出ている列番号
+End Type
+
+Function ColNum2Txt(ByVal intColNum As Integer) As String
+'数値から列名を返す関数
+  On Error GoTo ErrHandler
+
+  Dim strAddr As String
+
+  strAddr = ActiveSheet.Cells(1, intColNum).Address(False, False)
+  ColNum2Txt = Left(strAddr, Len(strAddr) - 1)
+
+  Exit Function
+
+ErrHandler:
+
+  ColNum2Txt = ""
+
+End Function
+
+
+
+Sub comp()
+
+Const strMaxKey As String = "ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ"
+Const intKeyCol As Integer = 141
+Const intDiffColor As Integer = 27
+
+Dim myDiff() As Difference
+Dim d As Integer
+
+
+Dim strKey1 As String, strKey2 As String
+Dim i As Integer, j As Integer, ii As Integer
+
+Dim ws1 As Worksheet, ws2 As Worksheet, ws3 As Worksheet
+Set ws1 = ThisWorkbook.Sheets("レコードセット1")
+Set ws2 = ThisWorkbook.Sheets("レコードセット2")
+Set ws3 = ThisWorkbook.Sheets("コンペア")
+ws1.Cells.ClearFormats
+ws2.Cells.ClearFormats
+ws3.Cells.ClearFormats
+
+Application.ScreenUpdating = False
+
+
+'*** キーセット（intKeyCol列目の値に、キー列の値を単純連結する）
+i = 1
+Do While ws1.Cells(i, 1) <> ""
+    ws1.Cells(i, intKeyCol) = ws1.Cells(i, 1)
+'    ws1.Cells(i, intKeyCol) = ws1.Cells(i, 2) & _
+'                                                ws1.Cells(i, 3) & _
+'                                                ws1.Cells(i, 4) & _
+'                                                ws1.Cells(i, 5)
+    i = i + 1
+Loop
+
+i = 1
+Do While ws2.Cells(i, 1) <> ""
+    ws2.Cells(i, intKeyCol) = ws2.Cells(i, 1)
+'    ws2.Cells(i, intKeyCol) = ws2.Cells(i, 2) & _
+'                                                ws2.Cells(i, 3) & _
+'                                                ws2.Cells(i, 4) & _
+'                                                ws2.Cells(i, 5)
+    i = i + 1
+Loop
+
+'***　intKeyCol列で並びかえ
+ws1.Select
+ws1.Range(Columns(1), Columns(intKeyCol)).Sort Key1:=ws1.Cells(1, intKeyCol), Order1:=xlAscending, Header:=xlNo, _
+        Orientation:=xlTopToBottom
+
+ws2.Select
+ws2.Range(Columns(1), Columns(intKeyCol)).Sort Key1:=ws2.Cells(1, intKeyCol), Order1:=xlAscending, Header:=xlNo, _
+        Orientation:=xlTopToBottom
+
+        
+'*** 比較
+ws3.Cells.Clear
+        
+i = 1 'ws1の行
+j = 1 'ws2の行
+ii = 1 'ws3の行
+d = 0 'myDiff()用のインデックス
+
+Do While ws2.Cells(j, 1) <> "" Or ws1.Cells(i, 1) <> ""
+
+    strKey1 = ws1.Cells(i, intKeyCol)
+    strKey2 = ws2.Cells(j, intKeyCol)
+    
+    'キー列が空白の時は、ダミー値セット
+    If strKey1 = "" Then strKey1 = strMaxKey
+    If strKey2 = "" Then strKey2 = strMaxKey
+
+    If strKey1 = strKey2 Then
+        '★ws1／ws2両方に存在
+        ws1.Rows(i).Copy
+        ws3.Select
+        ws3.Range("A" & CStr(ii)).Select
+        ActiveSheet.Paste
+        i = i + 1
+        ii = ii + 1
+    
+        ws2.Rows(j).Copy
+        ws3.Select
+        ws3.Range("A" & CStr(ii)).Select
+        ActiveSheet.Paste
+        j = j + 1
+        ii = ii + 1
+        
+        '相違点の検出および色付け
+        For k = 1 To intKeyCol - 1
+            If ws1.Cells(i - 1, k) <> ws2.Cells(j - 1, k) Then
+                ReDim Preserve myDiff(d)
+                myDiff(d).intColumnIndex = k
+                myDiff(d).strValue1 = ws1.Cells(i - 1, k).Value
+                myDiff(d).strValue2 = ws2.Cells(j - 1, k).Value
+                myDiff(d).strValueKey = strKey1
+                d = d + 1
+                
+                ws3.Cells(ii - 1, k).Interior.ColorIndex = intDiffColor
+                ws3.Cells(ii - 2, k).Interior.ColorIndex = intDiffColor
+
+            End If
+        Next k
+        
+    ElseIf strKey1 > strKey2 Then
+        '★ws2のみ存在
+        ws2.Rows(j).Copy
+        ws3.Select
+        ws3.Range("A" & CStr(ii)).Select
+        ActiveSheet.Paste
+        j = j + 1
+        ii = ii + 1
+        
+        ws3.Range(Cells(ii - 1, 1), Cells(ii - 1, intKeyCol)).Interior.ColorIndex = 3
+        
+    Else
+        '★ws1のみ存在
+        ws1.Rows(i).Copy
+        ws3.Select
+        ws3.Range("A" & CStr(ii)).Select
+        ActiveSheet.Paste
+        i = i + 1
+        ii = ii + 1
+        
+        ws3.Range(Cells(ii - 1, 1), Cells(ii - 1, intKeyCol)).Interior.ColorIndex = 3
+
+    End If
+    
+    '下線をひく
+    ws3.Range(Cells(ii - 1, 1), Cells(ii - 1, intKeyCol)).Borders(xlEdgeBottom).LineStyle = xlContinuous
+    ws3.Range(Cells(ii - 1, 1), Cells(ii - 1, intKeyCol)).Borders(xlEdgeBottom).Weight = xlMedium
+    
+Loop
+
+
+Call ListUpDiff(myDiff)
+
+' myDiffの解放
+Erase myDiff
+
+Application.ScreenUpdating = True
+
+MsgBox "終わり♪♪♪"
+              
+End Sub
+
+
+Sub ListUpDiff(ByRef myDiff() As Difference)
+Dim i, j As Integer
+Dim ws As Worksheet
+
+    Application.SheetsInNewWorkbook = 1
+    Workbooks.Add
+    ActiveWorkbook.Worksheets("Sheet1").Name = "全件書き出し"
+    ActiveWorkbook.Worksheets("全件書き出し").Cells(1, 1).Value = "Key"
+    ActiveWorkbook.Worksheets("全件書き出し").Cells(1, 2).Value = "Value1"
+    ActiveWorkbook.Worksheets("全件書き出し").Cells(1, 3).Value = "Value2"
+    ActiveWorkbook.Worksheets("全件書き出し").Cells(1, 4).Value = "Column"
+    ActiveWorkbook.Worksheets("全件書き出し").Rows(1).Font.Bold = True
+    
+    For i = 0 To UBound(myDiff)
+        Call RecordAdd(ColNum2Txt(myDiff(i).intColumnIndex), myDiff(i).strValueKey, myDiff(i).strValue1, myDiff(i).strValue2)
+        Call RecordAdd("全件書き出し", myDiff(i).strValueKey, myDiff(i).strValue1, myDiff(i).strValue2, ColNum2Txt(myDiff(i).intColumnIndex))
+
+    
+    Next i
+    
+    For Each ws In ActiveWorkbook.Worksheets
+        ws.Columns.AutoFit
+    Next ws
+    Call SortSheets
+
+End Sub
+
+
+
+Sub RecordAdd(ByVal strSheetName As String, ByVal strValueKey As String, ByVal strValue1 As String, ByVal strValue2 As String, Optional ByVal strColumnIndex As String)
+    Dim ws As Worksheet
+    Dim blnSheetExist As Boolean
+    Dim r As Integer
+
+    blnSheetExist = False
+    For Each ws In ActiveWorkbook.Worksheets
+        If ws.Name = strSheetName Then
+            blnSheetExist = True
+            Exit For
+        End If
+    Next ws
+    If Not blnSheetExist Then
+        With ActiveWorkbook.Worksheets().Add
+            .Name = strSheetName
+        End With
+    
+        ActiveWorkbook.Worksheets(strSheetName).Cells(1, 1).Value = "Key"
+        ActiveWorkbook.Worksheets(strSheetName).Cells(1, 2).Value = "Value1"
+        ActiveWorkbook.Worksheets(strSheetName).Cells(1, 3).Value = "Value2"
+        ActiveWorkbook.Worksheets(strSheetName).Rows(1).Font.Bold = True
+    End If
+    
+    r = ActiveWorkbook.Worksheets(strSheetName).Cells(Rows.count, 1).End(xlUp).Row
+    
+    ActiveWorkbook.Worksheets(strSheetName).Cells(r + 1, 1).Value = strValueKey
+    ActiveWorkbook.Worksheets(strSheetName).Cells(r + 1, 2).Value = strValue1
+    ActiveWorkbook.Worksheets(strSheetName).Cells(r + 1, 3).Value = strValue2
+    If Not IsMissing(strColumnIndex) Then
+        ActiveWorkbook.Worksheets(strSheetName).Cells(r + 1, 4).Value = strColumnIndex
+    End If
+    
+    
+End Sub
+
+
+
+Sub SortSheets()
+'アクティブブックのシート名をソートする
+    Dim i As Long, j As Long, cnt As Long
+    Dim buf() As String, swap As String
+    
+    cnt = Worksheets.count
+    ReDim buf(cnt)
+    
+    'ワークシート名を配列に入れる
+    For i = 1 To cnt
+        buf(i) = Worksheets(i).Name
+    Next i
+    
+    '配列の要素をソートする
+    For i = 1 To cnt
+        For j = cnt To i Step -1
+            If buf(i) > buf(j) Then
+                swap = buf(i)
+                buf(i) = buf(j)
+                buf(j) = swap
+            End If
+        Next j
+    Next i
+    
+    'ワークシートの位置を並べ替える
+    Worksheets(buf(1)).Move Before:=Worksheets(1)
+    For i = 2 To cnt
+        Worksheets(buf(i)).Move After:=Worksheets(i - 1)
+    Next i
+End Sub
+
+
+
+
+
+
+Sub test()
+    MsgBox (ColNum2Txt(140))
+
+End Sub
+
+
+
+
+
